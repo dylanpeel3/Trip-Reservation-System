@@ -8,7 +8,31 @@
 
     <h1>Reserve a Seat</h1>
 
-    <p>Reservation form coming soon</p>
+    <h2>Seating Chart</h2>
+
+    <p>O = Available | X = Reserved</p>
+
+    <table border="1" cellpadding="10">
+        <tr>
+            <th>Row</th>
+            <th>A - ${{ cost_matrix[0][0] }}</th>
+            <th>B - ${{ cost_matrix[0][1] }}</th>
+            <th>C - ${{ cost_matrix[0][2] }}</th>
+            <th>D - ${{ cost_matrix[0][3] }}</th>
+        </tr>
+
+        {% for row in seating_chart %}
+        <tr>
+            <th>{{ loop.index }}</th>
+
+            {% for seat in row %}
+            <td>{{ seat }}</td>
+            {% endfor %}
+        </tr>
+        {% endfor %}
+    </table>
+
+    <p>Reservation form coming soon.</p>
 
     <a href="{{ url_for('index') }}">Return to Main Menu</a>
 
