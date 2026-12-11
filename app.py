@@ -14,11 +14,13 @@ app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + database_path
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)
+
 with app.app_context():
     with db.engine.begin() as connection:
         connection.exec_driver_sql(
             "CREATE UNIQUE INDEX IF NOT EXISTS unique_seat "
             "ON reservations (seatRow, seatColumn)")
+
         connection.exec_driver_sql(
             "CREATE UNIQUE INDEX IF NOT EXISTS unique_code "
             "ON reservations (eTicketNumber)")
@@ -38,7 +40,7 @@ def get_seating_chart():
         row = reservation.seatRow
         column = reservation.seatColumn
         seating_chart[row][column] = "X"
-
+    
     return seating_chart
 
 def generate_reservation_code():
@@ -48,6 +50,17 @@ def generate_reservation_code():
         code = uuid.uuid4().hex[:8].upper()
 
     return code
+
+def calculate_total_sales():
+    cost_matrix = get_cost_matrix()
+    reservations = Reservation.query.all()
+    total_sales = 0
+
+    for reservation in reservations:
+        row = reservation.seatRow
+        column = reservation.seatColumn
+        total_sales += cost_matrix[row][column]
+    return total_sales
 
 @app.route("/")
 def index():
@@ -95,7 +108,7 @@ def reserve():
                     seatRow=row,
                     seatColumn=column,
                     eTicketNumber=reservation_code)
-                
+
                 try:
                     db.session.add(new_reservation)
                     db.session.commit()
@@ -109,7 +122,7 @@ def reserve():
                         f"Reservation successful! "
                         f"Seat: {seat_row}{seat_column}. "
                         f"Reservation code: {reservation_code}")
-
+                    
                     seating_chart = get_seating_chart()
 
     return render_template(
@@ -136,7 +149,7 @@ def admin_login():
         return render_template(
             "admin_login.html",
             error="Invalid username or password.")
-
+    
     return render_template("admin_login.html")
 
 @app.route("/admin/dashboard")
@@ -144,9 +157,39 @@ def admin_dashboard():
     if "admin" not in session:
         return redirect(url_for("admin_login"))
 
+    seating_chart = get_seating_chart()
+    cost_matrix = get_cost_matrix()
+    total_sales = calculate_total_sales()
+    reservations = Reservation.query.all()
+
+    reserved_seats = len(reservations)
+    available_seats = 48 - reserved_seats
+
     return render_template(
         "admin_dashboard.html",
-        username=session["admin"])
+        username=session["admin"],
+        seating_chart=seating_chart,
+        cost_matrix=cost_matrix,
+        total_sales=total_sales,
+        reservations=reservations,
+        reserved_seats=reserved_seats,
+        available_seats=available_seats)
+
+@app.route("/admin/delete/<int:reservation_id>", methods=["POST"])
+def delete_reservation(reservation_id):
+    if "admin" not in session:
+        return redirect(url_for("admin_login"))
+    reservation = Reservation.query.get_or_404(reservation_id)
+
+    try:
+        db.session.delete(reservation)
+        db.session.commit()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        return "Unable to delete reservation. Please try again.", 500
+
+    return redirect(url_for("admin_dashboard"))
 
 @app.route("/admin/logout")
 def admin_logout():
