@@ -1,19 +1,27 @@
 import os
+import uuid
 from flask import Flask, render_template, request, redirect, url_for, session
 from models import db, Reservation, Admin
+from sqlalchemy.exc import SQLAlchemyError
 
 app = Flask(__name__)
 
 app.secret_key = os.environ.get("SECRET_KEY") or os.urandom(32)
 
-database_path = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "reservations.db")
+database_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reservations.db")
 
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///" + database_path
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
 db.init_app(app)
+with app.app_context():
+    with db.engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS unique_seat "
+            "ON reservations (seatRow, seatColumn)")
+        connection.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS unique_code "
+            "ON reservations (eTicketNumber)")
 
 def get_cost_matrix():
     return [[100, 75, 50, 100] for row in range(12)]
@@ -33,19 +41,83 @@ def get_seating_chart():
 
     return seating_chart
 
+def generate_reservation_code():
+    code = uuid.uuid4().hex[:8].upper()
+
+    while Reservation.query.filter_by(eTicketNumber=code).first():
+        code = uuid.uuid4().hex[:8].upper()
+
+    return code
+
 @app.route("/")
 def index():
     return render_template("index.html")
 
-@app.route("/reserve")
+@app.route("/reserve", methods=["GET", "POST"])
 def reserve():
     seating_chart = get_seating_chart()
     cost_matrix = get_cost_matrix()
 
+    error = None
+    confirmation = None
+
+    if request.method == "POST":
+        first_name = request.form.get("first_name", "").strip()
+        last_name = request.form.get("last_name", "").strip()
+        seat_row = request.form.get("seat_row", "")
+        seat_column = request.form.get("seat_column", "")
+
+        if not first_name or not last_name:
+            error = "Please enter your first and last name."
+
+        elif seat_row not in [str(row) for row in range(1, 13)]:
+            error = "Please select a valid seat row."
+
+        elif seat_column not in ["A", "B", "C", "D"]:
+            error = "Please select a valid seat column."
+
+        else:
+            row = int(seat_row) - 1
+            column = ["A", "B", "C", "D"].index(seat_column)
+
+            existing_reservation = Reservation.query.filter_by(
+                seatRow=row,
+                seatColumn=column).first()
+
+            if existing_reservation:
+                error = "This seat is already reserved. Please select another seat."
+
+            else:
+                reservation_code = generate_reservation_code()
+
+                new_reservation = Reservation(
+                    passengerName=first_name + " " + last_name,
+                    seatRow=row,
+                    seatColumn=column,
+                    eTicketNumber=reservation_code)
+                
+                try:
+                    db.session.add(new_reservation)
+                    db.session.commit()
+
+                except SQLAlchemyError:
+                    db.session.rollback()
+                    error = "Unable to save reservation. Please try again."
+
+                else:
+                    confirmation = (
+                        f"Reservation successful! "
+                        f"Seat: {seat_row}{seat_column}. "
+                        f"Reservation code: {reservation_code}")
+
+                    seating_chart = get_seating_chart()
+
     return render_template(
         "reservation.html",
         seating_chart=seating_chart,
-        cost_matrix=cost_matrix)
+        cost_matrix=cost_matrix,
+        error=error,
+        confirmation=confirmation)
 
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
@@ -58,6 +130,7 @@ def admin_login():
         if admin and admin.password == password:
             session.clear()
             session["admin"] = admin.username
+
             return redirect(url_for("admin_dashboard"))
 
         return render_template(
@@ -68,7 +141,6 @@ def admin_login():
 
 @app.route("/admin/dashboard")
 def admin_dashboard():
-
     if "admin" not in session:
         return redirect(url_for("admin_login"))
 
