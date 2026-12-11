@@ -32,8 +32,7 @@
 
     <h2>Reservation Form</h2>
 
-    <form method="POST" action="{{ url_for('reserve') }}">
-
+    <form method="POST" action="{{ url_for('reserve') }}" novalidate>
         <label for="first_name">First Name:</label>
         <input type="text" id="first_name" name="first_name" required>
 
