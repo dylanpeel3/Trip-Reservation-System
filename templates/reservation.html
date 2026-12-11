@@ -9,7 +9,6 @@
     <h1>Reserve a Seat</h1>
 
     <h2>Seating Chart</h2>
-
     <p>O = Available | X = Reserved</p>
 
     <table border="1" cellpadding="10">
@@ -24,15 +23,61 @@
         {% for row in seating_chart %}
         <tr>
             <th>{{ loop.index }}</th>
-
             {% for seat in row %}
-            <td>{{ seat }}</td>
+                <td>{{ seat }}</td>
             {% endfor %}
         </tr>
         {% endfor %}
     </table>
 
-    <p>Reservation form coming soon.</p>
+    <h2>Reservation Form</h2>
+
+    <form method="POST" action="{{ url_for('reserve') }}">
+
+        <label for="first_name">First Name:</label>
+        <input type="text" id="first_name" name="first_name" required>
+
+        <br><br>
+
+        <label for="last_name">Last Name:</label>
+        <input type="text" id="last_name" name="last_name" required>
+
+        <br><br>
+
+        <label for="seat_row">Seat Row:</label>
+        <select id="seat_row" name="seat_row" required>
+            <option value="">Select a row</option>
+            {% for row in range(1, 13) %}
+                <option value="{{ row }}">{{ row }}</option>
+            {% endfor %}
+        </select>
+
+        <br><br>
+
+        <label for="seat_column">Seat Column:</label>
+        <select id="seat_column" name="seat_column" required>
+            <option value="">Select a column</option>
+            <option value="A">A</option>
+            <option value="B">B</option>
+            <option value="C">C</option>
+            <option value="D">D</option>
+        </select>
+
+        <br><br>
+
+        <button type="submit">Reserve a Seat</button>
+
+    </form>
+
+    {% if error %}
+        <p style="color: red;">{{ error }}</p>
+    {% endif %}
+
+    {% if confirmation %}
+        <p style="color: green;">{{ confirmation }}</p>
+    {% endif %}
+
+    <br>
 
     <a href="{{ url_for('index') }}">Return to Main Menu</a>
 
