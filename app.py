@@ -175,6 +175,22 @@ def admin_dashboard():
         reserved_seats=reserved_seats,
         available_seats=available_seats)
 
+@app.route("/admin/delete/<int:reservation_id>", methods=["POST"])
+def delete_reservation(reservation_id):
+    if "admin" not in session:
+        return redirect(url_for("admin_login"))
+    reservation = Reservation.query.get_or_404(reservation_id)
+
+    try:
+        db.session.delete(reservation)
+        db.session.commit()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        return "Unable to delete reservation. Please try again.", 500
+
+    return redirect(url_for("admin_dashboard"))
+
 @app.route("/admin/logout")
 def admin_logout():
     session.clear()
